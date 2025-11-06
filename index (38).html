@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Chatbot + Analisis Gambar (Tanpa Server)</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root { color-scheme: light dark; }
+    body { 
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; 
+      margin: 20px; 
+      max-width: 960px; 
+      margin-left: auto;
+      margin-right: auto;
+    }
+    h1 { font-size: 1.4rem; margin: 0 0 12px; }
+    .card { 
+      border: 1px solid #8884; 
+      border-radius: 10px; 
+      padding: 14px; 
+      margin-bottom: 14px; 
+      background: rgba(0,0,0,0.02);
+    }
+    label { display: block; font-weight: 600; margin-bottom: 6px; }
+    input[type="text"], input[type="password"], select, textarea {
+      width: 100%; 
+      box-sizing: border-box; 
+      padding: 10px; 
+      border-radius: 8px; 
+      border: 1px solid #9996; 
+      background: transparent;
+      font-family: inherit;
+    }
+    textarea { min-height: 90px; resize: vertical; }
+    button { 
+      padding: 10px 14px; 
+      border-radius: 8px; 
+      border: 1px solid #5555; 
+      cursor: pointer; 
+      background: white;
+      font-family: inherit;
+    }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    button.primary { background: #0b66ff; border-color: #0b66ff; color: white; }
+    button.primary:hover:not(:disabled) { background: #0952cc; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+    @media (max-width: 768px) {
+      .row, .row-3 { grid-template-columns: 1fr; }
+    }
+    .muted { opacity: 0.7; font-size: 0.9rem; }
+    .preview { 
+      max-width: 100%; 
+      max-height: 300px; 
+      display: block; 
+      margin-top: 8px; 
+      border-radius: 8px; 
+      border: 1px dashed #aaa7; 
+    }
+    .output { 
+      white-space: pre-wrap; 
+      line-height: 1.6;
+      min-height: 100px;
+      padding: 12px;
+      background: rgba(0,0,0,0.03);
+      border-radius: 6px;
+    }
+    .small { font-size: 0.9rem; }
+    .actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .status { 
+      padding: 8px 12px; 
+      border-radius: 6px; 
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+    .status.processing { background: #fff3cd; color: #856404; }
+    .status.success { background: #d4edda; color: #155724; }
+    .status.error { background: #f8d7da; color: #721c24; }
+  </style>
+</head>
+<body>
+  <h1>🤖 Chatbot + Upload & Analisis Gambar</h1>
+  <div class="muted small" style="margin-bottom: 20px;">
+    Aplikasi client-side untuk chat dan analisis gambar menggunakan OpenAI API. 
+    Data disimpan lokal di browser Anda.
+  </div>
+
+  <!-- Konfigurasi API -->
+  <div class="card">
+    <div class="row-3">
+      <div>
+        <label for="apiKey">🔑 API Key OpenAI</label>
+        <input type="password" id="apiKey" placeholder="sk-..." />
+        <div class="actions" style="margin-top:8px;">
+          <button id="saveKey">Simpan</button>
+          <button id="toggleKey">👁️ Lihat</button>
+        </div>
+        <div class="muted small" style="margin-top:6px;">
+          Disimpan lokal di browser. Dapatkan di <a href="https://platform.openai.com/api-keys" target="_blank">platform.openai.com</a>
+        </div>
+      </div>
+
+      <div>
+        <label for="model">🧠 Model</label>
+        <select id="model">
+          <option value="gpt-4o-mini" selected>gpt-4o-mini (murah, cepat)</option>
+          <option value="gpt-4o">gpt-4o (lebih pintar)</option>
+          <option value="gpt-4-turbo">gpt-4-turbo</option>
+        </select>
+        <div class="muted small" style="margin-top:8px;">
+          gpt-4o-mini direkomendasikan untuk analisis gambar dasar.
+        </div>
+      </div>
+
+      <div>
+        <label for="mode">⚙️ Mode</label>
+        <select id="mode">
+          <option value="chat" selected>Chat Umum</option>
+          <option value="analysis">Analisis Gambar Detail</option>
+        </select>
+        <div class="muted small" style="margin-top:8px;">
+          Mode Analisis akan memberikan deskripsi lengkap + OCR.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Input Teks -->
+  <div class="card">
+    <div class="row">
+      <div>
+        <label for="prompt">📝 System Prompt (opsional)</label>
+        <textarea id="prompt" placeholder="Contoh: Jawab dengan ringkas menggunakan bahasa Indonesia formal."></textarea>
+        <div class="muted small" style="margin-top:6px;">
+          Instruksi untuk mengatur gaya/perilaku AI. Biarkan kosong untuk default.
+        </div>
+      </div>
+      <div>
+        <label for="question">💬 Pertanyaan atau Perintah</label>
+        <textarea id="question" placeholder="Ketik pertanyaan Anda di sini..."></textarea>
+        <div class="muted small" style="margin-top:6px;">
+          Bisa dikombinasikan dengan gambar atau digunakan sendiri.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Upload Gambar -->
+  <div class="card">
+    <label for="image">🖼️ Upload Gambar (opsional)</label>
+    <input type="file" id="image" accept="image/png,image/jpeg,image/jpg,image/gif,image/webp" />
+    <img id="preview" class="preview" alt="Preview" style="display:none;" />
+    <div class="muted small" style="margin-top:8px;">
+      Format: JPG, PNG, GIF, WebP. Untuk hasil terbaik, gunakan gambar yang jelas dan tidak terlalu besar (&lt;5MB).
+    </div>
+  </div>
+
+  <!-- Tombol Aksi -->
+  <div class="card">
+    <div class="actions">
+      <button id="send" class="primary">🚀 Kirim</button>
+      <button id="clear">🗑️ Bersihkan</button>
+      <div id="status" class="status" style="display:none;"></div>
+    </div>
+  </div>
+
+  <!-- Output -->
+  <div class="card">
+    <label>💡 Hasil</label>
+    <div id="output" class="output"></div>
+  </div>
+
+  <script>
+    // ===== ELEMENTS =====
+    const apiKeyInput   = document.getElementById('apiKey');
+    const saveKeyBtn    = document.getElementById('saveKey');
+    const toggleKeyBtn  = document.getElementById('toggleKey');
+    const modelSelect   = document.getElementById('model');
+    const modeSelect    = document.getElementById('mode');
+    const promptInput   = document.getElementById('prompt');
+    const questionInput = document.getElementById('question');
+    const imageInput    = document.getElementById('image');
+    const previewImg    = document.getElementById('preview');
+    const sendBtn       = document.getElementById('send');
+    const clearBtn      = document.getElementById('clear');
+    const outputDiv     = document.getElementById('output');
+    const statusDiv     = document.getElementById('status');
+
+    let imageDataURL = null;
+
+    // ===== INIT: Load saved API key =====
+    (function init() {
+      const saved = localStorage.getItem('openai_api_key');
+      if (saved) {
+        apiKeyInput.value = saved;
+      }
+    })();
+
+    // ===== EVENT LISTENERS =====
+    
+    // Simpan API key
+    saveKeyBtn.addEventListener('click', () => {
+      const key = apiKeyInput.value.trim();
+      if (!key) {
+        alert('API key kosong!');
+        return;
+      }
+      localStorage.setItem('openai_api_key', key);
+      showStatus('✅ API key berhasil disimpan!', 'success');
+    });
+
+    // Toggle visibility API key
+    toggleKeyBtn.addEventListener('click', () => {
+      if (apiKeyInput.type === 'password') {
+        apiKeyInput.type = 'text';
+        toggleKeyBtn.textContent = '🙈 Sembunyikan';
+      } else {
+        apiKeyInput.type = 'password';
+        toggleKeyBtn.textContent = '👁️ Lihat';
+      }
+    });
+
+    // Preview gambar saat upload
+    imageInput.addEventListener('change', () => {
+      const file = imageInput.files && imageInput.files[0];
+      if (!file) {
+        imageDataURL = null;
+        previewImg.style.display = 'none';
+        previewImg.src = '';
+        return;
+      }
+
+      // Validasi ukuran file (max 5MB)
+      if (file.size > 5 * 1024 * 1024) {
+        alert('Ukuran file terlalu besar! Maksimal 5MB.');
+        imageInput.value = '';
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = () => {
+        imageDataURL = reader.result;
+        previewImg.src = imageDataURL;
+        previewImg.style.display = 'block';
+      };
+      reader.onerror = () => {
+        alert('Gagal membaca file gambar!');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Kirim request ke OpenAI
+    sendBtn.addEventListener('click', async () => {
+      const apiKey   = apiKeyInput.value.trim();
+      const model    = modelSelect.value;
+      const mode     = modeSelect.value;
+      const prompt   = promptInput.value.trim();
+      const question = questionInput.value.trim();
+
+      // Validasi
+      if (!apiKey) {
+        alert('⚠️ Mohon isi API key terlebih dahulu!');
+        apiKeyInput.focus();
+        return;
+      }
+
+      if (!imageDataURL && !question) {
+        alert('⚠️ Mohon unggah gambar atau tulis pertanyaan!');
+        return;
+      }
+
+      // Build content parts
+      const contentParts = [];
+      
+      // Tentukan teks yang akan dikirim
+      let textContent = '';
+      
+      if (mode === 'analysis') {
+        // Mode analisis: gunakan template analisis
+        textContent = buildAnalysisPrompt(question);
+      } else {
+        // Mode chat: gunakan pertanyaan user langsung
+        if (question) {
+          textContent = question;
+        } else if (imageDataURL && !question) {
+          // Jika hanya upload gambar tanpa pertanyaan
+          textContent = 'Jelaskan apa yang ada dalam gambar ini.';
+        }
+      }
+
+      // Tambahkan teks
+      if (textContent) {
+        contentParts.push({
+          type: 'text',
+          text: textContent
+        });
+      }
+
+      // Tambahkan gambar jika ada
+      if (imageDataURL) {
+        contentParts.push({
+          type: 'image_url',
+          image_url: {
+            url: imageDataURL,
+            detail: 'high' // 'low', 'high', atau 'auto'
+          }
+        });
+      }
+
+      // Build messages array
+      const messages = [];
+      
+      // System prompt (hanya untuk mode chat dengan custom prompt)
+      if (prompt && mode === 'chat') {
+        messages.push({
+          role: 'system',
+          content: prompt
+        });
+      }
+      
+      // User message
+      messages.push({
+        role: 'user',
+        content: contentParts
+      });
+
+      // Payload untuk OpenAI API
+      const payload = {
+        model: model,
+        messages: messages,
+        max_tokens: 1500,
+        temperature: 0.7
+      };
+
+      // Kirim request
+      setBusy(true);
+      outputDiv.textContent = '';
+      
+      try {
+        showStatus('⏳ Mengirim request...', 'processing');
+        
+        const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        });
+
+        if (!resp.ok) {
+          const errData = await resp.json().catch(() => null);
+          const errMsg = errData?.error?.message || `HTTP Error ${resp.status}`;
+          throw new Error(errMsg);
+        }
+
+        const data = await resp.json();
+        const text = extractText(data);
+        
+        if (!text) {
+          throw new Error('Response kosong dari API');
+        }
+
+        outputDiv.textContent = text;
+        showStatus('✅ Berhasil!', 'success');
+        
+      } catch (err) {
+        console.error('Error:', err);
+        
+        let errorMsg = '❌ Error: ' + err.message;
+        
+        // Deteksi CORS error
+        if (err.message.includes('Failed to fetch') || 
+            err.message.includes('NetworkError') ||
+            err.message.includes('Load failed')) {
+          errorMsg += '\n\n🚫 CORS ERROR DETECTED!\n\n';
+          errorMsg += 'Solusi:\n';
+          errorMsg += '1. Install ekstensi CORS di browser (untuk testing)\n';
+          errorMsg += '2. Gunakan proxy server\n';
+          errorMsg += '3. Deploy aplikasi ke server yang support CORS\n\n';
+          errorMsg += 'Untuk Chrome: Install "CORS Unblock" extension\n';
+          errorMsg += 'Untuk Firefox: Install "CORS Everywhere" extension';
+        }
+        
+        // Deteksi error API key
+        if (err.message.includes('Incorrect API key') || 
+            err.message.includes('invalid_api_key')) {
+          errorMsg += '\n\n🔑 API key tidak valid! Periksa kembali API key Anda.';
+        }
+        
+        // Deteksi error quota
+        if (err.message.includes('quota') || 
+            err.message.includes('insufficient_quota')) {
+          errorMsg += '\n\n💳 Quota API Anda habis! Tambahkan kredit di OpenAI dashboard.';
+        }
+        
+        outputDiv.textContent = errorMsg;
+        showStatus('❌ Gagal!', 'error');
+        
+      } finally {
+        setBusy(false);
+      }
+    });
+
+    // Clear semua input
+    clearBtn.addEventListener('click', () => {
+      if (confirm('Hapus semua input?')) {
+        promptInput.value = '';
+        questionInput.value = '';
+        imageInput.value = '';
+        imageDataURL = null;
+        previewImg.src = '';
+        previewImg.style.display = 'none';
+        outputDiv.textContent = '';
+        hideStatus();
+      }
+    });
+
+    // ===== HELPER FUNCTIONS =====
+
+    function setBusy(busy) {
+      sendBtn.disabled = busy;
+      clearBtn.disabled = busy;
+      imageInput.disabled = busy;
+      if (busy) {
+        sendBtn.textContent = '⏳ Memproses...';
+      } else {
+        sendBtn.textContent = '🚀 Kirim';
+      }
+    }
+
+    function showStatus(message, type) {
+      statusDiv.textContent = message;
+      statusDiv.className = 'status ' + type;
+      statusDiv.style.display = 'block';
+    }
+
+    function hideStatus() {
+      statusDiv.style.display = 'none';
+      statusDiv.textContent = '';
+      statusDiv.className = 'status';
+    }
+
+    // Template prompt untuk analisis gambar detail
+    function buildAnalysisPrompt(userQuestion) {
+      const parts = [
+        'Analisis gambar ini secara menyeluruh dalam bahasa Indonesia dengan struktur berikut:',
+        '',
+        '1. DESKRIPSI UMUM',
+        '   - Jelaskan gambar dalam 1-2 kalimat',
+        '',
+        '2. OBJEK & ELEMEN UTAMA',
+        '   - List semua objek penting yang terlihat (gunakan bullet points)',
+        '',
+        '3. TEKS YANG TERBACA (OCR)',
+        '   - Tulis semua teks yang terlihat dalam gambar',
+        '   - Pertahankan format dan baris baru',
+        '   - Tulis "(tidak ada teks terbaca)" jika tidak ada teks',
+        '',
+        '4. TATA LETAK & KOMPOSISI',
+        '   - Jelaskan posisi elemen (kiri/kanan/atas/bawah/tengah)',
+        '   - Sebutkan warna dominan jika relevan',
+        '',
+        '5. KONTEKS & INTERPRETASI',
+        '   - Jelaskan kemungkinan tujuan/fungsi gambar',
+        '   - Berikan analisis yang masuk akal',
+        '',
+        '6. CATATAN PENTING',
+        '   - Sebutkan hal yang tidak jelas/tidak pasti',
+        '   - Beri peringatan jika ada informasi sensitif',
+        '',
+        '7. SARAN/REKOMENDASI',
+        '   - Berikan saran jika ada (mis: perbaikan kualitas, dll)',
+        '',
+        'ATURAN PENTING:',
+        '- Jangan mengarang detail yang tidak terlihat',
+        '- Jika tidak yakin, katakan "tidak yakin" atau "kemungkinan"',
+        '- Prioritaskan akurasi daripada kelengkapan'
+      ];
+
+      if (userQuestion) {
+        parts.push('', '---', '', `PERTANYAAN KHUSUS DARI USER: "${userQuestion}"`, '', 'Jawab pertanyaan ini berdasarkan analisis gambar di atas.');
+      }
+
+      return parts.join('\n');
+    }
+
+    // Ekstrak teks dari response OpenAI
+    function extractText(data) {
+      try {
+        // Format standar Chat Completions API
+        if (data.choices && 
+            data.choices[0] && 
+            data.choices[0].message && 
+            data.choices[0].message.content) {
+          return data.choices[0].message.content.trim();
+        }
+      } catch (e) {
+        console.error('Error extracting text:', e);
+      }
+      
+      // Fallback: tampilkan raw JSON
+      return 'Raw Response:\n' + JSON.stringify(data, null, 2);
+    }
+  </script>
+
+  <footer style="margin-top: 40px; padding-top: 20px; border-top: 1px solid #ddd; text-align: center; opacity: 0.6; font-size: 0.85rem;">
+    <p>
+      ⚠️ <strong>Catatan Keamanan:</strong> API key disimpan di localStorage browser Anda. 
+      Jangan gunakan di komputer publik.
+    </p>
+    <p>
+      📖 Dokumentasi OpenAI: <a href="https://platform.openai.com/docs" target="_blank">platform.openai.com/docs</a>
+    </p>
+  </footer>
+</body>
+</html>
